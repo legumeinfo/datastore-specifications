@@ -36,7 +36,6 @@ if [ "$#" -eq 0 ]; then
   echo >&2 "$HELP_DOC" && exit 0;
 fi
 
-
 # Command-line interpreter
 config="null"
 genome_orig="null"
@@ -125,103 +124,76 @@ cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
 # Copy the fasta file to the derived directory
 cat_or_zcat $FROM/$genome_orig > $TO/$STRAIN.fasta
 
-  cat $FROM/$STRAIN.gff3 | simplify_genbank_gff.sh |
-    perl -ne '@line= split("\t", $_); 
-      if ($line[2] =~ /mRNA/) {
-        $line[8] =~ s/ID=(.+)\.mRNA;(Parent=.+);Name=.+/ID=$1.1;$2;Name=$1.1/; 
-        $new_line_m=join("\t",  @line); 
-        print "$new_line_m" 
-      }
-      elsif ($line[2] =~ /exon/ && $line[1] =~ /./) {
-        $line[8] =~ s/ID=exon-(.+)\.mRNA\.(.+);Parent=.+/ID=$1.1.$2;Parent=$1.1;Name=$1.1.$2/; 
-        $new_line_e1=join("\t",  @line); 
-        print "$new_line_e1" 
-      }
-      elsif ($line[2] =~ /CDS/ && $line[1] =~ /./) {
-        $line[8] =~ s/ID=(cds)\.(.+)\.mRNA-(.+);Parent=.+/ID=$2.1.$1$3;Parent=$2.1;Name=$2.1.$1$3/; 
-        $new_line_d1=join("\t",  @line); 
-        print "$new_line_d1" 
-      }
-      elsif ($line[2] =~ /UTR/) {
-        $line[8] =~ s/ID=(.+)\.mRNA\.(.+);Parent=.+/ID=$1.1.$2;Parent=$1.1;Name=$1.1.$2/; 
-        $new_line_u=join("\t",  @line); 
-        print "$new_line_u"
-      }
-      else {
-        $new_line =join("\t",  @line); 
-        print "$new_line"
-      }' | 
-    perl -pe 's/exon-//gc; s/\.mRNA/.1/; s/\.(cds\d+)-1/.1.$1/g' | 
-    sort_gff.pl > $TO/$STRAIN.mod.gff3
+# Transform GFF, using provided transformer
+cat $FROM/$STRAIN.gff3 | PLACEHOLDER_TRANSFORM_GFF | sort_gff.pl > $TO/$STRAIN.mod.gff3
 
 # Use gffread to derive protein, CDS, and transcript files; then separate GFF into coding and noncoding
 # based on list of protein-coding genes.
   
-  cd $TO
+cd $TO
 
-  gffread -g $STRAIN.fasta \
-          -w $STRAIN.transcript.fna \
-          -x $STRAIN.CDS.fna \
-          -y $STRAIN.protein.faa \
-             $STRAIN.mod.gff3
+gffread -g $STRAIN.fasta \
+        -w $STRAIN.transcript.fna \
+        -x $STRAIN.CDS.fna \
+        -y $STRAIN.protein.faa \
+           $STRAIN.mod.gff3
 
 # Derive bed file
-  cat $STRAIN.mod.gff3 | gff_to_bed7_mRNA.awk | sort -k1,1 -k2n,2n > $STRAIN.mod.bed
+cat $STRAIN.mod.gff3 | gff_to_bed7_mRNA.awk | sort -k1,1 -k2n,2n > $STRAIN.mod.bed
 
 # Derive primary/longest CDS, transcript, and protein sequences
-  cat $STRAIN.CDS.fna | longest_variant_from_fasta.sh > $STRAIN.CDS_primary.fna
-  cat $STRAIN.protein.faa | longest_variant_from_fasta.sh > $STRAIN.protein_primary.faa
-  cat $STRAIN.transcript.fna | longest_variant_from_fasta.sh > $STRAIN.transcript_primary.fna
+cat $STRAIN.CDS.fna | longest_variant_from_fasta.sh > $STRAIN.CDS_primary.fna
+cat $STRAIN.protein.faa | longest_variant_from_fasta.sh > $STRAIN.protein_primary.faa
+cat $STRAIN.transcript.fna | longest_variant_from_fasta.sh > $STRAIN.transcript_primary.fna
 
 # Compress the files
 
-  for file in *gff *f?a *bed *fasta; do
-    bgzip -l9 $file &
-  done
-  wait
+for file in *gff *f?a *bed *fasta; do
+  bgzip -l9 $file &
+done
+wait
 
-  rm *fai
+rm *fai
 
 # Split gff into coding and noncoding genes
 
 # cd back to the main work directory
-  cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
+cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
 
 # Prepare the config for ds_souschef, in the datastore-specifications/scripts/ds_souschef_configs directory
-  vim $CONFIGDIR/$PAN_GROUP/$GENSP.$STRAIN.$GNM.$ANN.yml
+vim $CONFIGDIR/$PAN_GROUP/$GENSP.$STRAIN.$GNM.$ANN.yml
 
 # Run ds_souschef.pl with the config above
-  ds_souschef.pl -config $CONFIGDIR/$PAN_GROUP/$GENSP.$STRAIN.$GNM.$ANN.yml
+ds_souschef.pl -config $CONFIGDIR/$PAN_GROUP/$GENSP.$STRAIN.$GNM.$ANN.yml
 
 # NOTE: Check the results for sanity.
 # The fasta files (cds, transcript, protein) should all have prefixes (gensp.genotype.gnm#.ann#.)
-  cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
+cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
 
-  echo "Testing for hashing correctness. Counts of UNDEFINED should be 0 in all files."
-  grep -c UNDEFINED annotations/$STRAIN.$GNM.$ANN.$AKEY/*
+echo "Testing for hashing correctness. Counts of UNDEFINED should be 0 in all files."
+grep -c UNDEFINED annotations/$STRAIN.$GNM.$ANN.$AKEY/*
 
 # In the working directory, validate the READMEs and correct (upstream, in the ds_souschef yml) if necessary
 
-  validate.sh readme annotations/$STRAIN.$GNM.$ANN.$AKEY/README*
-  validate.sh readme genomes/$STRAIN.$GNM.$GKEY/README*
+validate.sh readme annotations/$STRAIN.$GNM.$ANN.$AKEY/README*
+validate.sh readme genomes/$STRAIN.$GNM.$GKEY/README*
 
 # Also check MANIFESTs
-  yamllint annotations/$STRAIN.$GNM.$ANN.$AKEY/MAN*yml
-  yamllint genomes/$STRAIN.$GNM.$GKEY/MAN*yml
+yamllint annotations/$STRAIN.$GNM.$ANN.$AKEY/MAN*yml
+yamllint genomes/$STRAIN.$GNM.$GKEY/MAN*yml
 
 # Compress and index
-  compress_and_index.sh annotations/$STRAIN.$GNM.$ANN.$AKEY
-  compress_and_index.sh genomes/$STRAIN.$GNM.$GKEY
+compress_and_index.sh annotations/$STRAIN.$GNM.$ANN.$AKEY
+compress_and_index.sh genomes/$STRAIN.$GNM.$GKEY
 
 ## Calculate md5sum
 #  mdsum-folder.bash annotations/$STRAIN.$GNM.$ANN.$AKEY
 #  mdsum-folder.bash genomes/$STRAIN.$GNM.$GKEY
 
 # Move to annex, for next steps by Andrew (AHRD and BUSCO)
-                                                             mkdir -p /project/legume_project/datastore/annex/$GENUS/$SP/annotations/
-  mkdir -p /project/legume_project/datastore/annex/$GENUS/$SP/genomes/
+mkdir -p /project/legume_project/datastore/annex/$GENUS/$SP/annotations/
+mkdir -p /project/legume_project/datastore/annex/$GENUS/$SP/genomes/
 
-  mv annotations/$STRAIN.$GNM.$ANN.$AKEY /project/legume_project/datastore/annex/$GENUS/$SP/annotations/
-  mv genomes/$STRAIN.$GNM.$GKEY /project/legume_project/datastore/annex/$GENUS/$SP/genomes/
+mv annotations/$STRAIN.$GNM.$ANN.$AKEY /project/legume_project/datastore/annex/$GENUS/$SP/annotations/
+mv genomes/$STRAIN.$GNM.$GKEY /project/legume_project/datastore/annex/$GENUS/$SP/genomes/
 
-# Push the ds_souschef config to GitHub
