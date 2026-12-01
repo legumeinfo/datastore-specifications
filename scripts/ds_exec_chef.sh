@@ -17,11 +17,10 @@ NAME
     and associated metadata, and another collection containing a genome assembly and associated metadata.
 
 SYNOPSIS
-  gfa.sh -c CONFIG.yml
+  ds_exec_chef.sh -c CONFIG -g GENOME -a ANNOT
 
   Required:
-           -l  - path to list of file paths to compressed (.gz) fasta files
-           -c  - path to the ds_souschef config file
+           -c  - path to the ds_souschef config file, in yaml format
            -g  - name of the original genome file (uncompressed)
            -a  - name of the original annotation/gff file (uncompressed)
   Options: -h  - help
@@ -30,7 +29,7 @@ AUTHOR
     Steven Cannon <steven.cannon@usda.gov>
 EOS
 
-echo "THIS SCRIPT IS A WORK IN PROGRESS. IT IS NOT YET READY FOR PRODUCTION!" && exit 1
+#echo "THIS SCRIPT IS A WORK IN PROGRESS. IT IS NOT YET READY FOR PRODUCTION!" && exit 1
 
 if [ "$#" -eq 0 ]; then
   echo >&2 "$HELP_DOC" && exit 0;
@@ -74,69 +73,85 @@ cat_or_zcat() {
   esac
 }
 
-# Add shell variables from config file
-# shellcheck source=/dev/null
-. "${config}"
+# Add shell variables from config file, using yq to read yaml file
+yaml_vars=$(yq -o=shell "${config}")
+
+source <(printf '%s\n' "$yaml_vars")
+
+# Extract the variable names and print their values using indirect expansion
+while IFS='=' read -r var_name _; do
+  # Skip empty lines or comments 
+  [[ -z "$var_name" || "$var_name" == \#* ]] && continue
+
+  # ${!var_name} dynamically retrieve the value of the variable named in $var_name
+  # Skip the from_to-* mappings for now
+#  printf '%s=%s\n' "$var_name" "${!var_name}" 
+done <<< "$yaml_vars"
+
 
 # Variables for this job
 # Standard paths
 PRIVATE="/project/legume_project/datastore/private" # Set this to the Data Store private root directory, i.e. ...data/private
-CONFIGDIR="/project/legume_project/datastore/datastore-specifications/scripts/ds_souschef_configs"
 FROM="original"
 TO="derived"
 
 # From the ds_souschef_config
-STRAIN="$coll_genotype"
-GENUS="$genus"
-SP="$species"
-GENSP=$scientific_name_abbrev
-GNM="$gnm_ver"
-ANN="$ann_ver"
-GENOME="$genome_orig"
-ANNOTATION="$annot_orig"
-GKEY="$genome_key"
-AKEY="$annot_key"
+WORK_DIR="$directories_work_dir"
+STRAIN="$collection_info_coll_genotype"
+GENUS="$collection_info_genus"
+SP="$collection_info_species"
+GENSP=$collection_info_scientific_name_abbrev
+GNM="$collection_info_gnm_ver"
+ANN="$collection_info_ann_ver"
+GENOME="$prefixes_from_genome_prefix"
+ANNOTATION="$prefixes_from_annot_prefix"
+GKEY="$collection_info_genome_key"
+AKEY="$collection_info_annot_key"
 
-ANN_TRANSFORM="$X"
-GNM_TRANSFORM="$Y"
+
+#ANN_TRANSFORM="$X"
+#GNM_TRANSFORM="$Y"
+
+echo "Keys: $GKEY $AKEY"
+# $PAN_GROUP
+echo "Work path: $WORK_DIR"
 
 # Make and cd into a work directory
-mkdir -p $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
-cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
-mkdir $FROM $TO
+mkdir -p $WORK_DIR
+pushd $WORK_DIR
+mkdir -p $FROM $TO
+
+echo "PWD: $PWD"
 
 # Check for the existence of the genome and annotation files
-if [[ -f "original/$genome_orig" ]]; then
-  echo "The genome file original/$genome_orig exists and will be processed."
+if [[ -f "$genome_orig" ]]; then
+  echo "The genome file $genome_orig exists and will be processed."
 else 
-  echo "The expected genome file does not exist at $PRIVATE/$GENUS/$SP/original/$genome_orig"
+  echo "The expected genome file does not exist at $genome_orig"
 fi
 
-if [[ -f "original/$annot_orig" ]]; then
-  echo "The genome file original/$annot_orig exists and will be processed."
+if [[ -f "$annot_orig" ]]; then
+  echo "The genome file $annot_orig exists and will be processed."
 else 
-  echo "The expected genome file does not exist at $PRIVATE/$GENUS/$SP/original/$annot_orig"
+  echo "The expected genome file does not exist at $annot_orig"
 fi
-
-# Prepare the data here:
-cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
 
 # Copy the fasta file to the derived directory
-cat_or_zcat $FROM/$genome_orig > $TO/$STRAIN.fasta
+cat_or_zcat $genome_orig > $WORK_DIR/$TO/$STRAIN.fasta
+
+exit 0;
 
 # Transform GFF, using provided transformer
-cat $FROM/$STRAIN.gff3 | PLACEHOLDER_TRANSFORM_GFF | sort_gff.pl > $TO/$STRAIN.mod.gff3
+cat $annot_orig | PLACEHOLDER_TRANSFORM_GFF | sort_gff.pl > $TO/$STRAIN.mod.gff3
 
 # Use gffread to derive protein, CDS, and transcript files; then separate GFF into coding and noncoding
 # based on list of protein-coding genes.
   
-cd $TO
-
-gffread -g $STRAIN.fasta \
-        -w $STRAIN.transcript.fna \
-        -x $STRAIN.CDS.fna \
-        -y $STRAIN.protein.faa \
-           $STRAIN.mod.gff3
+gffread -g $WORK_DIR/$TO/$STRAIN.fasta \
+        -w $WORK_DIR/$TO/$STRAIN.transcript.fna \
+        -x $WORK_DIR/$TO/$STRAIN.CDS.fna \
+        -y $WORK_DIR/$TO/$STRAIN.protein.faa \
+           $WORK_DIR/$TO/$STRAIN.mod.gff3
 
 # Derive bed file
 cat $STRAIN.mod.gff3 | gff_to_bed7_mRNA.awk | sort -k1,1 -k2n,2n > $STRAIN.mod.bed
@@ -157,43 +172,7 @@ rm *fai
 
 # Split gff into coding and noncoding genes
 
-# cd back to the main work directory
-cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
-
-# Prepare the config for ds_souschef, in the datastore-specifications/scripts/ds_souschef_configs directory
-vim $CONFIGDIR/$PAN_GROUP/$GENSP.$STRAIN.$GNM.$ANN.yml
-
 # Run ds_souschef.pl with the config above
-ds_souschef.pl -config $CONFIGDIR/$PAN_GROUP/$GENSP.$STRAIN.$GNM.$ANN.yml
+ds_souschef.pl -config $PWD/$config
 
-# NOTE: Check the results for sanity.
-# The fasta files (cds, transcript, protein) should all have prefixes (gensp.genotype.gnm#.ann#.)
-cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
-
-echo "Testing for hashing correctness. Counts of UNDEFINED should be 0 in all files."
-grep -c UNDEFINED annotations/$STRAIN.$GNM.$ANN.$AKEY/*
-
-# In the working directory, validate the READMEs and correct (upstream, in the ds_souschef yml) if necessary
-
-validate.sh readme annotations/$STRAIN.$GNM.$ANN.$AKEY/README*
-validate.sh readme genomes/$STRAIN.$GNM.$GKEY/README*
-
-# Also check MANIFESTs
-yamllint annotations/$STRAIN.$GNM.$ANN.$AKEY/MAN*yml
-yamllint genomes/$STRAIN.$GNM.$GKEY/MAN*yml
-
-# Compress and index
-compress_and_index.sh annotations/$STRAIN.$GNM.$ANN.$AKEY
-compress_and_index.sh genomes/$STRAIN.$GNM.$GKEY
-
-## Calculate md5sum
-#  mdsum-folder.bash annotations/$STRAIN.$GNM.$ANN.$AKEY
-#  mdsum-folder.bash genomes/$STRAIN.$GNM.$GKEY
-
-# Move to annex, for next steps by Andrew (AHRD and BUSCO)
-mkdir -p /project/legume_project/datastore/annex/$GENUS/$SP/annotations/
-mkdir -p /project/legume_project/datastore/annex/$GENUS/$SP/genomes/
-
-mv annotations/$STRAIN.$GNM.$ANN.$AKEY /project/legume_project/datastore/annex/$GENUS/$SP/annotations/
-mv genomes/$STRAIN.$GNM.$GKEY /project/legume_project/datastore/annex/$GENUS/$SP/genomes/
 
