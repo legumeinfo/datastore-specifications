@@ -1,0 +1,91 @@
+---
+directories:
+  work_dir: /project/legume_project/datastore/private/Arachis/Zhao_Xue_2025_pan/mH8.gnm1.ann1
+  from_annot_dir: derived
+  from_genome_dir: derived
+prefixes:
+  from_annot_prefix: "mH8."
+  from_genome_prefix: "mH8."
+collection_info:
+  genus: Arachis
+  species: hypogaea
+  scientific_name_abbrev: arahy
+  coll_genotype: mH8
+  gnm_ver: gnm1
+  ann_ver: ann1
+  genome_key: B4WR
+  annot_key: 0TMZ
+readme_info:
+  provenance: "The files in this directory originated from Genome Warehouse (GWH), for genome sequence GWHFGUN00000000.1 submitted by College of Agronomy, Henan Agricultural University China 2025-05-21. The GWH is considered the primary repository and authoritative; files here are held as part of the LegumeInfo and SoyBase projects, and are made available here for the purpose of reproducibility of analyses at these sites (e.g. gene family alignments and phylogenies, genome browsers, etc.) and for further use by researchers, as that research extends other analyses at the LegumeInfo and SoyBase projects. If you are conducting research on large-scale data sets for this species, please consider retrieving the data from the primary repositories. If you use the data in the present directory, please respect any usage restrictions in the present and original repositories, and cite the data appropriately."
+  source: "https://cgm.sjtu.edu.cn/PeanutPan/index.html"
+  synopsis_genome: "Arachis hypogaea accession mH8, genome assembly v1"
+  synopsis_annot: "Annotation 1 for Arachis hypogaea accession mH8, genome assembly v1"
+  genotype: mH8
+  taxid: "3818"
+  description_genome: "This genome assembly for Arachis hypogaea genotype mH8 was assembled de novo, based on the combination of Nanopore ultra-long, PacBio HiFi and Hi-C technologies, mainly using NextDenovo and HiC-Pro. See publication for information about additional assembly and scaffolding details."
+  chromosome_prefix: Chr
+  supercontig_prefix: Contig
+  description_annot: "Gene annotations for mH8, produced by College of Agronomy, Henan Agricultural University China."
+  bioproject: PRJCA029798
+  original_file_creation_date: 2025-05-21
+  dataset_release_date: 2027-01-13
+  contributors: "Kunkun Zhao, Hongzhang Xue, Guowei Li, Annapurna Chitikineni, Yi Fan, Zenghui Cao, Xiaorui Dong, Huimin Lu, Kai Zhao, Lin Zhang, Ding Qiu, Rui Ren, Fangping Gong, Zhongfeng Li, Xingli Ma, Shubo Wan, Rajeev K. Varshney, Chaochun Wei & Dongmei Yin"
+  publication_doi: "10.1038/s41588-025-02170-w"
+  citation: "Kunkun Zhao, Hongzhang Xue, Guowei Li, Annapurna Chitikineni, Yi Fan, Zenghui Cao, Xiaorui Dong, Huimin Lu, Kai Zhao, Lin Zhang, Ding Qiu, Rui Ren, Fangping Gong, Zhongfeng Li, Xingli Ma, Shubo Wan, Rajeev K. Varshney, Chaochun Wei & Dongmei Yin. Pangenome analysis reveals structural variation associated with seed size and weight traits in peanut. Nature Genetics 2025 Apr. 28. doi: 10.1038/s41588-025-02170-w"
+  publication_title: "Pangenome analysis reveals structural variation associated with seed size and weight traits in peanut"
+  data_curators: Wei Huang, Steven Cannon
+  public_access_level: public
+  license: open
+  keywords: structural variation, seed size, seed weight
+from_to_genome:
+  -
+    from: fasta.gz
+    to: genome_main.fna
+    description: "Primary genome assembly"
+    applications:
+      - blast
+      - mines
+# original_readme_and_usage:
+# from_to_annot_as_is:
+# from_to_genome_as_is:
+from_to_cds_mrna:
+  -
+    from: CDS.fna.gz
+    to: cds.fna
+    description: "cds sequences"
+    applications:
+      - blast
+      - mines
+  -
+    from: CDS_primary.fna.gz
+    to: cds_primary.fna
+    description: "cds sequences - primary only"
+  -
+    from: transcript.fna.gz
+    to: mrna.fna
+    description: "mRNA sequences"
+    applications:
+      - mines
+  -
+    from: transcript_primary.fna.gz
+    to: mrna_primary.fna
+    description: "mRNA sequences - longest variant for each gene"
+from_to_protein:
+  -
+    from: protein.faa.gz
+    to: protein.faa
+    description: "Protein sequences"
+    applications:
+      - mines
+  -
+    from: protein_primary.faa.gz
+    to: protein_primary.faa
+    description: "Protein sequences - longest variant for each gene"
+from_to_gff:
+  -
+    from: mod.gff3.gz
+    to: gene_models_main.gff3
+    description: "Gene models - main"
+    applications:
+      - mines
+      - jbrowse index
