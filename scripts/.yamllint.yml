@@ -1,0 +1,8 @@
+extends: default
+ignore:
+  - .*
+
+rules:
+  line-length: disable
+  quoted-strings: disable
+  empty-lines: disable
