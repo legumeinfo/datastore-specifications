@@ -7,6 +7,19 @@
 
 # Data from https://cgm.sjtu.edu.cn/PeanutPan/index.html
 
+cat << NOTE_DEPRECATED
+
+The notes in this file are now deprecated. A better alternative is ds_exec_chef.sh:
+
+CONFIG="ds_souschef_configs/Zhao_Xue_2025_pan/arahy.mH8.gnm1.ann1.yml"
+GENOME="/project/legume_project/datastore/private/Arachis/Zhao_Xue_2025_pan/original/mH8.fna"
+ANNOT="/project/legume_project/datastore/private/Arachis/Zhao_Xue_2025_pan/original/mH8.gff3"
+XFORM="ds_souschef_helpers/arahy.mH8.gnm1.ann1.sh"
+
+./ds_exec_chef.sh -c $CONFIG -g $GENOME -a $ANNOT -x $XFORM -z
+
+NOTE_DEPRECATED
+
 
 cat << DONT_RUN_ME
 This file contains notes for creating genome and annotation collections for the Data Store. Read them critically,
@@ -55,10 +68,10 @@ source activate /project/legume_project/datastore/conda-envs/ds-curate
   ./register_key.pl -v "$GENUS $SP annotations $STRAIN.$GNM.$ANN"
 
 # Make and cd into a work directory
- mkdir $FROM 
- mkdir -p $PRIVATE/$PROJECT/$GENUS/$SP/$STRAIN.$GNM.$ANN
-  cd $PRIVATE/$PROJECT/$GENUS/$SP/$STRAIN.$GNM.$ANN
- mkdir $TO 
+ mkdir -p $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
+ cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
+ mkdir $FROM $TO
+
 # Get the genome assembly and annotations
 #  download data from 
 #
@@ -69,16 +82,29 @@ source activate /project/legume_project/datastore/conda-envs/ds-curate
   gunzip *
   #original genome fasta sequences is wrapped 100 per line
   
-  cp $STRAIN.fna > ../$TO/$STRAIN.fasta
-
 # Prepare the data here:
   cd $PRIVATE/$PROJECT/$GENUS/$SP/$STRAIN.$GNM.$ANN
 
-cat FROM/$STRAIN.gff3 |
-perl -ne '@line= split("\t", $_); if ($line[2] =~ /gene/) {$line[8] =~ s/ID=(.+);/ID=$1;Name=$1/; $new_line_g=join("\t",  @line); print "$new_line_g" }
-    elsif ($line[2] =~ /mRNA/) {$line[8] =~ s/ID=(.+);(Parent=.+);Function.+/ID=$1;$2;Name=$1/; $new_line_m=join("\t",  @line); print "$new_line_m" }
-    else {$line[8] =~ s/ID=.+\.(\S+);Parent=(.+);/ID=$2.$1;Parent=$2;Name=$2.$1/; $new_line=join("\t",  @line); print "$new_line"}' |
-      sort_gff.pl > $TO/$STRAIN.mod.gff3
+  cp $FROM/$STRAIN.fna $TO/$STRAIN.fasta
+
+  cat $FROM/$STRAIN.gff3 |
+    perl -ne '
+      @line= split("\t", $_);
+      if ($line[2] =~ /gene/) {
+        $line[8] =~ s/ID=(.+);/ID=$1;Name=$1/;
+        $new_line_g=join("\t",  @line);
+        print "$new_line_g"
+      }
+      elsif ($line[2] =~ /mRNA/) {
+        $line[8] =~ s/ID=(.+);(Parent=.+);Function.+/ID=$1;$2;Name=$1/;
+        $new_line_m=join("\t",  @line);
+        print "$new_line_m"
+      }
+      else {
+        $line[8] =~ s/ID=.+\.(\S+);Parent=(.+);/ID=$2.$1;Parent=$2;Name=$2.$1/;
+        $new_line=join("\t",  @line);
+        print "$new_line"}' |
+    sort_gff.pl > $TO/tmp.mod.gff3
 
 # Use gffread to derive protein, CDS, and transcript files; then separate GFF into coding and noncoding
 # based on list of protein-coding genes.
@@ -134,7 +160,8 @@ cat $TO/$STRAIN.transcript.fna | longest_variant_from_fasta.sh >$TO/$STRAIN.tran
 
 # Also check MANIFESTs
   yamllint annotations/$STRAIN.$GNM.$ANN.$AKEY/MAN*yml
-  yamllint genomes/$STRAIN.$GNM.$ANN.$AKEY/MAN*yml
+  yamllint genomes/$STRAIN.$GNM.$GKEY/MAN*yml
+
 
 # Compress and index
   compress_and_index.sh annotations/$STRAIN.$GNM.$ANN.$AKEY

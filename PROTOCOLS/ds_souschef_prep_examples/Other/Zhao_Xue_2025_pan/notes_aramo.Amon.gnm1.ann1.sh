@@ -7,6 +7,19 @@
 
 # Data from https://cgm.sjtu.edu.cn/PeanutPan/index.html
 
+cat << NOTE_DEPRECATED
+
+The notes in this file are now deprecated. A better alternative is ds_exec_chef.sh:
+
+CONFIG="ds_souschef_configs/Zhao_Xue_2025_pan/aramo.Amon.gnm1.ann1.yml"
+GENOME="/project/legume_project/datastore/private/Arachis/Zhao_Xue_2025_pan/original/Amon.fna"
+ANNOT="/project/legume_project/datastore/private/Arachis/Zhao_Xue_2025_pan/original/Amon.gff3"
+XFORM="ds_souschef_helpers/aramo.Amon.gnm1.ann1.sh"
+
+./ds_exec_chef.sh -c $CONFIG -g $GENOME -a $ANNOT -x $XFORM -z
+
+NOTE_DEPRECATED
+
 
 cat << DONT_RUN_ME
 This file contains notes for creating genome and annotation collections for the Data Store. Read them critically,
@@ -39,7 +52,6 @@ source activate /project/legume_project/datastore/conda-envs/ds-curate
   GENSP=aramo
   GNM=gnm1
   ANN=ann1
-  GENOME=Amon.fna
   CONFIGDIR=/project/legume_project/datastore/datastore-specifications/scripts/ds_souschef_configs
   FROM=original
   TO=derived
@@ -54,10 +66,10 @@ source activate /project/legume_project/datastore/conda-envs/ds-curate
   ./register_key.pl -v "$GENUS $SP annotations $STRAIN.$GNM.$ANN"
 
 # Make and cd into a work directory
-  mkdir $FROM 
   mkdir -p $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
   cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
-  mkdir $TO 
+  mkdir $FROM $TO
+
 # Get the genome assembly and annotations
 #  download data from 
 #
@@ -71,18 +83,39 @@ source activate /project/legume_project/datastore/conda-envs/ds-curate
   cd $PRIVATE/$GENUS/$PAN_GROUP/$STRAIN.$GNM.$ANN
 
 # Copy over the genome file. Change chromosome names from A01..A10,B01..B10 to Chr01..Chr20
-  cat ../$FROM/Amon.fna | sed -e 's/^>A/>Chr/' | sed -e 's/^>B0/>Chr1/' | sed 's/>B10/>Chr20/' > $TO/Amon.fasta
+  cat $FROM/$STRAIN.fna | sed -e 's/^>A/>Chr/' | sed -e 's/^>B0/>Chr1/' | sed 's/>B10/>Chr20/' > $TO/$STRAIN.fasta
 
 # Also change chromosome names from A01..A10,B01..B10 to Chr01..Chr20
- cat ../$FROM/Amon.gff3 | simplify_genbank_gff.sh |
-   perl -ne '@line= split("\t", $_); if ($line[2] =~ /mRNA/) {$line[8] =~ s/ID=(.+)\.mRNA;(Parent=.+);Name=.+/ID=$1.1;$2;Name=$1.1/; $new_line_m=join("\t",  @line); print "$new_line_m" }
-      elsif ($line[2] =~ /exon/ && $line[1] =~ /./) {$line[8] =~ s/ID=exon-(.+)\.mRNA\.(.+);Parent=.+/ID=$1.1.$2;Parent=$1.1;Name=$1.1.$2/; $new_line_e1=join("\t",  @line); print "$new_line_e1" }
-      elsif ($line[2] =~ /CDS/ && $line[1] =~ /./) {$line[8] =~ s/ID=(cds)\.(.+)\.mRNA-(.+);Parent=.+/ID=$2.1.$1$3;Parent=$2.1;Name=$2.1.$1$3/; $new_line_d1=join("\t",  @line); print "$new_line_d1" }
-      elsif ($line[2] =~ /UTR/) {$line[8] =~ s/ID=(.+)\.mRNA\.(.+);Parent=.+/ID=$1.1.$2;Parent=$1.1;Name=$1.1.$2/; $new_line_u=join("\t",  @line); print "$new_line_u"}
-      else {$new_line =join("\t",  @line); {print "$new_line"}}' | 
-        perl -pe 's/exon-//gc; s/\.mRNA/.1/; s/\.(cds\d+)-1/.1.$1/g' |
-        sed -e 's/^A/Chr/' | sed -e 's/^B0/Chr1/' | sed 's/B10/Chr20/' | 
-        sort_gff.pl > $TO/Amon.mod.gff
+  cat ../$FROM/$STRAIN.gff3 | simplify_genbank_gff.sh |
+    perl -ne '
+      @line= split("\t", $_);
+      if ($line[2] =~ /mRNA/) {
+        $line[8] =~ s/ID=(.+)\.mRNA;(Parent=.+);Name=.+/ID=$1.1;$2;Name=$1.1/;
+        $new_line_m=join("\t",  @line);
+        print "$new_line_m"
+      }
+      elsif ($line[2] =~ /exon/ && $line[1] =~ /./) {
+        $line[8] =~ s/ID=exon-(.+)\.mRNA\.(.+);Parent=.+/ID=$1.1.$2;Parent=$1.1;Name=$1.1.$2/;
+        $new_line_e1=join("\t",  @line);
+        print "$new_line_e1"
+      }
+      elsif ($line[2] =~ /CDS/ && $line[1] =~ /./) {
+        $line[8] =~ s/ID=(cds)\.(.+)\.mRNA-(.+);Parent=.+/ID=$2.1.$1$3;Parent=$2.1;Name=$2.1.$1$3/;
+        $new_line_d1=join("\t",  @line);
+        print "$new_line_d1"
+      }
+      elsif ($line[2] =~ /UTR/) {
+        $line[8] =~ s/ID=(.+)\.mRNA\.(.+);Parent=.+/ID=$1.1.$2;Parent=$1.1;Name=$1.1.$2/;
+        $new_line_u=join("\t",  @line);
+        print "$new_line_u"
+      }
+      else {
+        $new_line =join("\t",  @line);
+        print "$new_line"
+      }' |
+    perl -pe 's/exon-//gc; s/\.mRNA/.1/; s/\.(cds\d+)-1/.1.$1/g' |
+      sed -e 's/^A/Chr/' | sed -e 's/^B0/Chr1/' | sed 's/B10/Chr20/' | 
+      sort_gff.pl > $TO/$STRAIN.mod.gff3
 
 # Use gffread to derive protein, CDS, and transcript files; then separate GFF into coding and noncoding
 # based on list of protein-coding genes.
@@ -93,10 +126,10 @@ source activate /project/legume_project/datastore/conda-envs/ds-curate
           -w $STRAIN.transcript.fna \
           -x $STRAIN.CDS.fna \
           -y $STRAIN.protein.faa \
-             $STRAIN.mod.gff
+             $STRAIN.mod.gff3
 
 # Derive bed file
-  cat $STRAIN.mod.gff | gff_to_bed7_mRNA.awk | sort -k1,1 -k2n,2n > $STRAIN.mod.bed
+  cat $STRAIN.mod.gff3 | gff_to_bed7_mRNA.awk | sort -k1,1 -k2n,2n > $STRAIN.mod.bed
 
 # Derive primary/longest CDS, transcript, and protein sequences
   cat $STRAIN.CDS.fna | longest_variant_from_fasta.sh > $STRAIN.CDS_primary.fna
@@ -137,7 +170,7 @@ source activate /project/legume_project/datastore/conda-envs/ds-curate
 
 # Also check MANIFESTs
   yamllint annotations/$STRAIN.$GNM.$ANN.$AKEY/MAN*yml
-  yamllint genomes/$STRAIN.$GNM.$ANN.$AKEY/MAN*yml
+  yamllint genomes/$STRAIN.$GNM.$GKEY/MAN*yml
 
 # Compress and index
   compress_and_index.sh annotations/$STRAIN.$GNM.$ANN.$AKEY
