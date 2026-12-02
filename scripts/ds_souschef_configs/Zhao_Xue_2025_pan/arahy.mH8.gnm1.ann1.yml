@@ -1,6 +1,6 @@
 ---
 directories:
-  work_dir: /project/legume_project/datastore/private/Arachis/Zhao_Xue_2025_pan/mH8.gnm1.ann1
+  work_dir: /project/legume_project/datastore/private/Arachis/Zhao_Xue_2025_pan
   from_annot_dir: derived
   from_genome_dir: derived
 prefixes:
