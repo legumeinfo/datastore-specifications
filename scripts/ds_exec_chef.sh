@@ -39,20 +39,22 @@ fi
 config="null"
 genome_orig="null"
 annot_orig="null"
+xform_helper="ds_souschef_helpers/identity.sh"
 
-while getopts "c:a:g:h" opt
+while getopts "c:a:g:x:h" opt
 do
   case $opt in
     c) config=$OPTARG; echo "config: $config" ;;
     g) genome_orig=$OPTARG; echo "genome_orig: $genome_orig" ;;
     a) annot_orig=$OPTARG; echo "annot_orig: $annot_orig" ;;
+    x) xform_helper=$OPTARG; echo "xform_helper: $xform_helper" ;;
     h) echo >&2 "$HELP_DOC" && exit 0 ;;
     *) echo >&2 echo "$HELP_DOC" && exit 1 ;;
   esac
 done
 
 if [[ "$config" == "null" ]]; then
-  printf "\nPlease provide the path to the config file, e.g. -c config/gfa.conf\n" >&2
+  printf "\nPlease provide the path to the config file\n" >&2
   exit 1;
 fi
 
@@ -63,6 +65,16 @@ fi
 
 if [[ "$annot_orig" == "null" ]]; then
   printf "\nPlease provide the name of the original annotation file, in the directory \"original\"\n" >&2
+  exit 1;
+fi
+
+# Locate the helper relative to this script, not the current directory
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+if [[ -f "$xform_helper" ]]; then
+  source "$script_dir/$xform_helper"
+else
+  printf "\nThe provided file with helper functions doesn't exist. The provided path was: \"$xform_helper\"\n" >&2
   exit 1;
 fi
 
@@ -118,7 +130,6 @@ echo "Work path: $WORK_DIR"
 
 # Make and cd into a work directory
 mkdir -p $WORK_DIR
-pushd $WORK_DIR
 mkdir -p $FROM $TO
 
 echo "PWD: $PWD"
@@ -136,13 +147,13 @@ else
   echo "The expected genome file does not exist at $annot_orig"
 fi
 
-# Copy the fasta file to the derived directory
-cat_or_zcat $genome_orig > $WORK_DIR/$TO/$STRAIN.fasta
 
-exit 0;
+# Copy the fasta file to the derived directory, transforming it if necessary with the helper function
+require_file $genome_orig
+transform_genome < $genome_orig > $WORK_DIR/$TO/$STRAIN.fasta
 
-# Transform GFF, using provided transformer
-cat $annot_orig | PLACEHOLDER_TRANSFORM_GFF | sort_gff.pl > $TO/$STRAIN.mod.gff3
+# Copy the GFF to the derived directory, transforming it if necessary with the helper function
+transform_gff < $annot_orig > $WORK_DIR/$TO/$STRAIN.mod.gff3
 
 # Use gffread to derive protein, CDS, and transcript files; then separate GFF into coding and noncoding
 # based on list of protein-coding genes.
@@ -154,25 +165,25 @@ gffread -g $WORK_DIR/$TO/$STRAIN.fasta \
            $WORK_DIR/$TO/$STRAIN.mod.gff3
 
 # Derive bed file
-cat $STRAIN.mod.gff3 | gff_to_bed7_mRNA.awk | sort -k1,1 -k2n,2n > $STRAIN.mod.bed
+cat $WORK_DIR/$TO/$STRAIN.mod.gff3 | gff_to_bed7_mRNA.awk | sort -k1,1 -k2n,2n > $WORK_DIR/$TO/$STRAIN.mod.bed
 
 # Derive primary/longest CDS, transcript, and protein sequences
-cat $STRAIN.CDS.fna | longest_variant_from_fasta.sh > $STRAIN.CDS_primary.fna
-cat $STRAIN.protein.faa | longest_variant_from_fasta.sh > $STRAIN.protein_primary.faa
-cat $STRAIN.transcript.fna | longest_variant_from_fasta.sh > $STRAIN.transcript_primary.fna
+cat $WORK_DIR/$TO/$STRAIN.CDS.fna | longest_variant_from_fasta.sh > $WORK_DIR/$TO/$STRAIN.CDS_primary.fna
+cat $WORK_DIR/$TO/$STRAIN.protein.faa | longest_variant_from_fasta.sh > $WORK_DIR/$TO/$STRAIN.protein_primary.faa
+cat $WORK_DIR/$TO/$STRAIN.transcript.fna | longest_variant_from_fasta.sh > $WORK_DIR/$TO/$STRAIN.transcript_primary.fna
 
 # Compress the files
 
-for file in *gff *f?a *bed *fasta; do
+for file in $WORK_DIR/$TO/*gff3 $WORK_DIR/$TO/*f?a $WORK_DIR/$TO/*bed $WORK_DIR/$TO/*fasta; do
   bgzip -l9 $file &
 done
 wait
 
-rm *fai
+rm $WORK_DIR/$TO/*fai
 
 # Split gff into coding and noncoding genes
 
 # Run ds_souschef.pl with the config above
-ds_souschef.pl -config $PWD/$config
+ds_souschef.pl -config "$script_dir/$config"
 
 
