@@ -13,9 +13,3 @@ transform_gff() {
   perl -pe 's/(.+Name=.+);exon_num.+/$1/; s/^###\r?\n//' | sort_gff.pl
 }
 
-# Return nonzero on failure so the caller can react
-require_file() {
-  [[ -r $1 ]] || { echo "error: cannot read $1" >&2; return 1; }
-}
-
-

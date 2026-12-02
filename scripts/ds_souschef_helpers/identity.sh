@@ -12,8 +12,3 @@ transform_genome() {
 transform_gff() {
   awk '{ print }'
 }
-
-# Return nonzero on failure so the caller can react
-require_file() {
-  [[ -r $1 ]] || { echo "error: cannot read $1" >&2; return 1; }
-}
